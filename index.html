@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chaos Dodger</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #090909;
+      color: white;
+      font-family: Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    #gameWrapper {
+      text-align: center;
+      width: 100%;
+      max-width: 500px;
+      padding: 15px;
+    }
+
+    h1 {
+      margin: 0 0 5px;
+      font-size: 42px;
+      letter-spacing: -2px;
+    }
+
+    .subtitle {
+      color: #888;
+      margin: 0 0 15px;
+    }
+
+    #game {
+      position: relative;
+      width: 100%;
+      height: 600px;
+      background:
+        linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px),
+        #111;
+      background-size: 30px 30px;
+      border: 3px solid white;
+      border-radius: 18px;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #player {
+      position: absolute;
+      width: 45px;
+      height: 45px;
+      bottom: 25px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #00ff88;
+      border-radius: 10px;
+      box-shadow: 0 0 25px #00ff88;
+    }
+
+    .enemy {
+      position: absolute;
+      width: 35px;
+      height: 35px;
+      background: #ff1744;
+      border-radius: 7px;
+      box-shadow: 0 0 15px #ff1744;
+    }
+
+    #hud {
+      display: flex;
+      justify-content: space-between;
+      margin: 10px 5px;
+      font-weight: bold;
+      font-size: 18px;
+    }
+
+    #message {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      background: rgba(0,0,0,.82);
+      z-index: 10;
+      padding: 30px;
+    }
+
+    #message h2 {
+      font-size: 45px;
+      margin: 0 0 10px;
+    }
+
+    #message p {
+      color: #aaa;
+      margin-bottom: 25px;
+    }
+
+    button {
+      border: 0;
+      padding: 15px 28px;
+      border-radius: 999px;
+      background: white;
+      color: black;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      transform: scale(1.06);
+    }
+
+    .controls {
+      color: #777;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+
+    @media (max-width: 500px) {
+      #game {
+        height: 70vh;
+        min-height: 450px;
+      }
+
+      h1 {
+        font-size: 34px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<div id="gameWrapper">
+
+  <h1>💀 CHAOS DODGER</h1>
+  <p class="subtitle">Survive the chaos. Don't get bonked.</p>
+
+  <div id="hud">
+    <span>Score: <span id="score">0</span></span>
+    <span>Best: <span id="best">0</span></span>
+  </div>
+
+  <div id="game">
+
+    <div id="player"></div>
+
+    <div id="message">
+      <h2>CHAOS</h2>
+      <p>Use ← → or A / D to move.</p>
+      <button id="startButton">START GAME</button>
+    </div>
+
+  </div>
+
+  <div class="controls">
+    ← → Arrow keys &nbsp; • &nbsp; A / D keys &nbsp; • &nbsp; Touch & drag on mobile
+  </div>
+
+</div>
+
+<script>
+  const game = document.getElementById("game");
+  const player = document.getElementById("player");
+  const scoreElement = document.getElementById("score");
+  const bestElement = document.getElementById("best");
+  const message = document.getElementById("message");
+  const startButton = document.getElementById("startButton");
+
+  let playerX = 0;
+  let enemies = [];
+  let score = 0;
+  let best = Number(localStorage.getItem("chaosBest")) || 0;
+
+  let gameRunning = false;
+  let lastTime = 0;
+  let spawnTimer = 0;
+  let enemySpeed = 180;
+
+  let keys = {
+    left: false,
+    right: false
+  };
+
+  bestElement.textContent = best;
+
+  function resetGame() {
+    enemies.forEach(enemy => enemy.element.remove());
+    enemies = [];
+
+    score = 0;
+    enemySpeed = 180;
+    spawnTimer = 0;
+
+    scoreElement.textContent = "0";
+
+    playerX = game.clientWidth / 2;
+    player.style.left = playerX + "px";
+  }
+
+  function startGame() {
+    resetGame();
+
+    gameRunning = true;
+    message.style.display = "none";
+
+    lastTime = performance.now();
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  function endGame() {
+    gameRunning = false;
+
+    if (score > best) {
+      best = score;
+      localStorage.setItem("chaosBest", best);
+      bestElement.textContent = best;
+    }
+
+    message.style.display = "flex";
+
+    message.querySelector("h2").textContent = "💥 BONKED";
+
+    message.querySelector("p").textContent =
+      `You survived ${score} chaos blocks.`;
+
+    startButton.textContent = "PLAY AGAIN";
+  }
+
+  function spawnEnemy() {
+    const enemy = document.createElement("div");
+
+    enemy.className = "enemy";
+
+    const size = 35;
+
+    const x = Math.random() * (game.clientWidth - size);
+
+    enemy.style.left = x + "px";
+    enemy.style.top = "-40px";
+
+    game.appendChild(enemy);
+
+    enemies.push({
+      element: enemy,
+      x: x,
+      y: -40,
+      speed: enemySpeed + Math.random() * 100
+    });
+  }
+
+  function movePlayer(delta) {
+    const speed = 420;
+
+    if (keys.left) {
+      playerX -= speed * delta;
+    }
+
+    if (keys.right) {
+      playerX += speed * delta;
+    }
+
+    const width = game.clientWidth;
+
+    playerX = Math.max(25, Math.min(width - 25, playerX));
+
+    player.style.left = playerX + "px";
+  }
+
+  function checkCollision(enemy) {
+    const playerRect = player.getBoundingClientRect();
+    const enemyRect = enemy.element.getBoundingClientRect();
+
+    return (
+      playerRect.left < enemyRect.right &&
+      playerRect.right > enemyRect.left &&
+      playerRect.top < enemyRect.bottom &&
+      playerRect.bottom > enemyRect.top
+    );
+  }
+
+  function updateEnemies(delta) {
+    for (let i = enemies.length - 1; i >= 0; i--) {
+
+      const enemy = enemies[i];
+
+      enemy.y += enemy.speed * delta;
+
+      enemy.element.style.top = enemy.y + "px";
+
+      if (checkCollision(enemy)) {
+        endGame();
+        return;
+      }
+
+      if (enemy.y > game.clientHeight) {
+        enemy.element.remove();
+        enemies.splice(i, 1);
+
+        score++;
+
+        scoreElement.textContent = score;
+
+        // Gradually make the game harder.
+        if (score % 5 === 0) {
+          enemySpeed += 20;
+        }
+      }
+    }
+  }
+
+  function gameLoop(time) {
+    if (!gameRunning) return;
+
+    const delta = Math.min((time - lastTime) / 1000, 0.05);
+
+    lastTime = time;
+
+    movePlayer(delta);
+
+    spawnTimer += delta;
+
+    // Enemies spawn faster as the score increases.
+    const spawnInterval = Math.max(
+      0.25,
+      0.8 - score * 0.015
+    );
+
+    if (spawnTimer >= spawnInterval) {
+      spawnEnemy();
+      spawnTimer = 0;
+    }
+
+    updateEnemies(delta);
+
+    if (gameRunning) {
+      requestAnimationFrame(gameLoop);
+    }
+  }
+
+  // Keyboard controls
+  document.addEventListener("keydown", event => {
+
+    if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") {
+      keys.left = true;
+      event.preventDefault();
+    }
+
+    if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") {
+      keys.right = true;
+      event.preventDefault();
+    }
+
+    if (event.code === "Space" && !gameRunning) {
+      startGame();
+    }
+  });
+
+  document.addEventListener("keyup", event => {
+
+    if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") {
+      keys.left = false;
+    }
+
+    if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") {
+      keys.right = false;
+    }
+  });
+
+  // Mobile touch controls
+  let touching = false;
+
+  game.addEventListener("pointerdown", event => {
+    touching = true;
+    moveToPointer(event);
+  });
+
+  game.addEventListener("pointermove", event => {
+    if (touching) {
+      moveToPointer(event);
+    }
+  });
+
+  game.addEventListener("pointerup", () => {
+    touching = false;
+  });
+
+  game.addEventListener("pointercancel", () => {
+    touching = false;
+  });
+
+  function moveToPointer(event) {
+    const rect = game.getBoundingClientRect();
+
+    playerX = event.clientX - rect.left;
+
+    playerX = Math.max(
+      25,
+      Math.min(game.clientWidth - 25, playerX)
+    );
+
+    player.style.left = playerX + "px";
+  }
+
+  startButton.addEventListener("click", startGame);
+</script>
+
+</body>
+</html>
